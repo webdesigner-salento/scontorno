@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Scontorno</title>
+<style>
+:root{--bg:#f3f5f2;--card:#fff;--ink:#17231e;--mut:#66746d;--line:#d8dfda;--acc:#0f766e}
+@media(prefers-color-scheme:dark){:root{--bg:#101513;--card:#19211e;--ink:#e8efeb;--mut:#93a29b;--line:#2c3833;--acc:#2dd4bf}}
+*{box-sizing:border-box}
+body{margin:0;font:15px/1.45 system-ui,sans-serif;background:var(--bg);color:var(--ink);padding:16px}
+main{max-width:1100px;margin:auto}
+h1{margin:0 0 4px;font-size:26px} p{color:var(--mut);margin:0 0 16px}
+[hidden]{display:none!important}
+button,select,input[type=url]{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+button{cursor:pointer} button.on,button.main{background:var(--acc);border-color:var(--acc);color:var(--bg)}
+button:disabled{opacity:.4;cursor:default}
+#drop{border:2px dashed var(--line);border-radius:16px;background:var(--card);padding:40px 16px;text-align:center}
+#drop.over{border-color:var(--acc)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:8px 0}
+#drop .row{justify-content:center} #url{width:min(360px,100%)}
+#status{min-height:22px;margin:10px 0;color:var(--mut)}
+#list{display:flex;gap:8px;overflow-x:auto;margin-bottom:10px}
+#list button{padding:3px;min-width:70px;height:70px} #list img{width:62px;height:62px;object-fit:cover;border-radius:5px}
+#list button.on{outline:3px solid var(--acc)}
+#editor{display:grid;grid-template-columns:minmax(0,1fr) 290px;gap:16px}
+@media(max-width:760px){#editor{grid-template-columns:1fr}}
+#stage{overflow:auto;max-height:75vh;border:1px solid var(--line);border-radius:12px;background:repeating-conic-gradient(#ccc 0 25%,#fff 0 50%) 0 0/22px 22px}
+#view{display:block;width:100%;margin:auto}
+#editor section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px}
+#editor h2{font-size:13px;margin:0;color:var(--mut)}
+.sw{width:32px;height:32px;padding:0}
+label{display:flex;gap:8px;align-items:center;justify-content:space-between;width:100%}
+input[type=range]{flex:1;max-width:160px;accent-color:var(--acc)}
+.sponsor{border:1px dashed var(--line);border-radius:12px;padding:12px;text-align:center;margin:20px 0;color:var(--mut)}
+.sponsor small{display:block;text-transform:uppercase;letter-spacing:.08em;font-size:11px}
+.sponsor img{max-width:100%;height:auto}
+a{color:var(--acc)}
+footer{border-top:1px solid var(--line);margin-top:20px;padding-top:12px;font-size:13px;color:var(--mut)}
+</style>
+</head>
+<body>
+<main>
+<h1>Scontorno</h1>
+<p>Rimuove lo sfondo dalle immagini direttamente nel tuo browser: le foto non vengono caricate su alcun server.</p>
+<div id="drop">
+  <button class="main" id="pick">Carica immagine</button>
+  <input type="file" id="file" accept="image/*" multiple hidden>
+  <p style="margin:10px 0">oppure trascina i file qui, o incolla con Ctrl/Cmd+V</p>
+  <div class="row"><input type="url" id="url" placeholder="URL di un'immagine"><button id="go">Importa</button></div>
+</div>
+<div id="status" role="status"></div>
+<div id="list"></div>
+<div id="editor" hidden>
+  <div>
+    <div id="stage"><canvas id="view"></canvas></div>
+    <div class="row">
+      <button id="compare">Tieni premuto: originale</button>
+      <label style="width:auto">Zoom <input type="range" id="zoom" min="100" max="400" value="100"></label>
+    </div>
+  </div>
+  <aside>
+    <section><h2>Sfondo</h2>
+      <div class="row" id="colors"><button data-bg="none">Trasparente</button></div>
+      <div class="row"><input type="color" id="color" value="#3b82f6" aria-label="Colore personalizzato"><button id="bgpick">Immagine…</button><button data-bg="blur">Sfocato</button></div>
+      <input type="file" id="bgfile" accept="image/*" hidden>
+      <label>Sfocatura <input type="range" id="blur" min="2" max="40" value="12"></label>
+      <label>Ombra <input type="range" id="shadow" min="0" max="60" value="0"></label>
+    </section>
+    <section><h2>Ritocco</h2>
+      <div class="row"><button data-tool="erase">Cancella</button><button data-tool="restore">Ripristina</button></div>
+      <label>Pennello <input type="range" id="size" min="5" max="200" value="40"></label>
+      <div class="row"><button id="undo">Annulla</button><button id="redo">Ripeti</button><button id="reset">Reset</button></div>
+    </section>
+    <section><h2>Scarica</h2>
+      <div class="row"><select id="fmt" aria-label="Formato"><option value="png">PNG</option><option value="jpeg">JPG</option><option value="webp">WebP</option></select>
+      <select id="res" aria-label="Risoluzione"><option value="0">Risoluzione piena</option><option value="625">Anteprima (max 625 px)</option></select></div>
+      <div class="row"><button class="main" id="dl">Scarica</button><button id="copy">Copia</button><button id="zip">Tutte (ZIP)</button></div>
+    </section>
+  </aside>
+</div>
+<aside class="sponsor" aria-label="Sponsor">
+  <!-- SPONSOR: sostituisci le due righe sotto con, per esempio:
+  <small>Sponsor</small><a href="https://sito-sponsor.example" rel="sponsored noopener" target="_blank"><img src="sponsor.png" alt="Nome sponsor"></a>
+  -->
+  <small>Spazio sponsor</small>Disponibile
+</aside>
+<footer>
+  <p>© 2026 Salvatore Chiriatti. Software libero con licenza <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener">GNU AGPL v3</a>, senza alcuna garanzia.<br>
+  Scontorno eseguito da <a href="https://www.npmjs.com/package/@imgly/background-removal" target="_blank" rel="noopener">@imgly/background-removal 1.7.0</a> di IMG.LY (AGPL).</p>
+  <p><a id="source" href="https://github.com/webdesigner-salento/scontorno" target="_blank" rel="noopener">Codice sorgente</a> · <a href="privacy.html">Privacy</a></p>
+</footer>
+</main>
+<script>
+// Scontorno - © 2026 Salvatore Chiriatti - SPDX-License-Identifier: AGPL-3.0-or-later
+const $=id=>document.getElementById(id), items=[];
+let cur=null, tool=null, comparing=false, lib=null, queue=Promise.resolve();
+const say=t=>$('status').textContent=t;
+const canvas=(w,h)=>Object.assign(document.createElement('canvas'),{width:w,height:h});
+const load=src=>new Promise((ok,ko)=>{const i=new Image();i.onload=()=>ok(i);i.onerror=ko;i.src=src});
+
+async function removeBg(blob){
+  lib ||= await import('https://cdn.jsdelivr.net/npm/@imgly/background-removal@1.7.0/+esm');
+  return (lib.removeBackground||lib.default)(blob,{progress:(k,a,b)=>{
+    if(k.startsWith('fetch')&&b) say('Scarico il modello (solo la prima volta): '+Math.round(a/b*100)+'%');
+    else say('Rimuovo lo sfondo…');
+  }});
+}
+
+function add(blob,name){
+  if(!blob.type.startsWith('image/')) return say(name+': non è un\'immagine.');
+  queue=queue.then(async()=>{
+    try{
+      say('Elaboro '+name+'…');
+      const url=URL.createObjectURL(blob), img=await load(url);
+      const w=img.naturalWidth,h=img.naturalHeight;
+      const cut=await removeBg(blob), cutUrl=URL.createObjectURL(cut), ci=await load(cutUrl);
+      const mask=canvas(w,h); mask.getContext('2d').drawImage(ci,0,0,w,h); URL.revokeObjectURL(cutUrl);
+      const it={name:name.replace(/\.\w+$/,''),img,w,h,mask,first:snap(mask),undo:[],redo:[],bg:'none',bgImg:null,blur:12,shadow:0};
+      const b=document.createElement('button'), t=new Image(); t.src=url; t.alt=name; b.append(t); b.onclick=()=>select(it);
+      it.btn=b; items.push(it); $('list').append(b); select(it); say('Fatto: '+name);
+    }catch(e){console.error(e);say('Non riesco a elaborare '+name+'. Controlla la connessione e il formato. Dettaglio: '+e.message)}
+  });
+}
+
+function select(it){
+  cur=it; items.forEach(x=>x.btn.classList.toggle('on',x===it));
+  $('editor').hidden=false; $('view').width=it.w; $('view').height=it.h;
+  $('blur').value=it.blur; $('shadow').value=it.shadow; draw();
+}
+
+function cover(g,img,w,h,pad=0){
+  const s=Math.max(w/img.width,h/img.height), dw=img.width*s+pad*2, dh=img.height*s+pad*2;
+  g.drawImage(img,(w-dw)/2,(h-dh)/2,dw,dh);
+}
+function compose(it,jpeg){
+  const {w,h}=it, out=canvas(w,h), g=out.getContext('2d'), k=Math.max(w,h)/1000;
+  if(it.bg==='blur'){g.filter=`blur(${it.blur*k}px)`;cover(g,it.img,w,h,it.blur*k*2);g.filter='none'}
+  else if(it.bg==='image') cover(g,it.bgImg,w,h);
+  else if(it.bg!=='none'||jpeg){g.fillStyle=it.bg==='none'?'#fff':it.bg;g.fillRect(0,0,w,h)}
+  const fg=canvas(w,h), f=fg.getContext('2d');
+  f.drawImage(it.img,0,0); f.globalCompositeOperation='destination-in'; f.drawImage(it.mask,0,0);
+  if(it.shadow){g.shadowColor='rgba(0,0,0,.45)';g.shadowBlur=it.shadow*k;g.shadowOffsetY=it.shadow*k/2}
+  g.drawImage(fg,0,0); return out;
+}
+function draw(){
+  if(!cur) return; const g=$('view').getContext('2d');
+  g.clearRect(0,0,cur.w,cur.h); g.drawImage(comparing?cur.img:compose(cur),0,0);
+  document.querySelectorAll('[data-bg]').forEach(b=>b.classList.toggle('on',b.dataset.bg===cur.bg));
+  document.querySelectorAll('[data-tool]').forEach(b=>b.classList.toggle('on',b.dataset.tool===tool));
+  $('view').style.touchAction=tool?'none':'auto'; $('view').style.cursor=tool?'crosshair':'default';
+  $('undo').disabled=!cur.undo.length; $('redo').disabled=!cur.redo.length;
+}
+
+function snap(c){return c.getContext('2d').getImageData(0,0,c.width,c.height)}
+function put(d){cur.mask.getContext('2d').putImageData(d,0,0);draw()}
+function remember(){cur.undo.push(snap(cur.mask));if(cur.undo.length>10)cur.undo.shift();cur.redo=[]}
+let last=null, pending=false;
+function point(e){const r=$('view').getBoundingClientRect();return{x:(e.clientX-r.left)*cur.w/r.width,y:(e.clientY-r.top)*cur.h/r.height,s:cur.w/r.width}}
+function stroke(a,b){
+  const g=cur.mask.getContext('2d');
+  g.globalCompositeOperation=tool==='erase'?'destination-out':'source-over';
+  g.strokeStyle='#000'; g.lineCap='round'; g.lineWidth=$('size').value*b.s;
+  g.beginPath(); g.moveTo(a.x,a.y); g.lineTo(b.x+.01,b.y); g.stroke(); g.globalCompositeOperation='source-over';
+  if(!pending){pending=true;requestAnimationFrame(()=>{pending=false;draw()})}
+}
+$('view').onpointerdown=e=>{if(!tool)return;$('view').setPointerCapture(e.pointerId);remember();last=point(e);stroke(last,last)};
+$('view').onpointermove=e=>{if(!last)return;const p=point(e);stroke(last,p);last=p};
+$('view').onpointerup=$('view').onpointercancel=()=>last=null;
+
+const addFiles=fs=>[...fs].forEach(f=>add(f,f.name||'incollata.png'));
+$('pick').onclick=()=>$('file').click();
+$('file').onchange=e=>{addFiles(e.target.files);e.target.value=''};
+addEventListener('dragover',e=>{e.preventDefault();$('drop').classList.add('over')});
+addEventListener('dragleave',()=>$('drop').classList.remove('over'));
+addEventListener('drop',e=>{e.preventDefault();$('drop').classList.remove('over');addFiles(e.dataTransfer.files)});
+addEventListener('paste',e=>{
+  if(e.clipboardData.files.length) addFiles(e.clipboardData.files);
+  else if(e.target!==$('url')){const t=e.clipboardData.getData('text').trim();if(/^https?:/.test(t)){$('url').value=t;$('go').click()}}
+});
+$('go').onclick=async()=>{
+  const u=$('url').value.trim(); if(!u) return;
+  try{const r=await fetch(u);if(!r.ok)throw 0;add(await r.blob(),u.split('/').pop().split('?')[0]||'immagine')}
+  catch{say('Quel sito non permette di scaricare l\'immagine da qui. Salvala e caricala come file.')}
+};
+
+['#ffffff','#000000','#ef4444','#22c55e','#3b82f6','#facc15'].forEach(c=>{
+  const b=document.createElement('button'); b.className='sw'; b.style.background=c; b.dataset.bg=c; b.setAttribute('aria-label','Sfondo '+c); $('colors').append(b);
+});
+document.querySelectorAll('[data-bg]').forEach(b=>b.onclick=()=>{cur.bg=b.dataset.bg;draw()});
+$('color').oninput=e=>{cur.bg=e.target.value;draw()};
+$('bgpick').onclick=()=>$('bgfile').click();
+$('bgfile').onchange=async e=>{const f=e.target.files[0];if(!f)return;const it=cur;it.bgImg=await load(URL.createObjectURL(f));it.bg='image';e.target.value='';draw()};
+$('blur').oninput=e=>{cur.blur=+e.target.value;cur.bg='blur';draw()};
+$('shadow').oninput=e=>{cur.shadow=+e.target.value;draw()};
+document.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>{tool=tool===b.dataset.tool?null:b.dataset.tool;draw()});
+$('undo').onclick=()=>{if(cur.undo.length){cur.redo.push(snap(cur.mask));put(cur.undo.pop())}};
+$('redo').onclick=()=>{if(cur.redo.length){cur.undo.push(snap(cur.mask));put(cur.redo.pop())}};
+$('reset').onclick=()=>{remember();cur.bg='none';cur.shadow=0;$('shadow').value=0;put(cur.first)};
+$('compare').onpointerdown=()=>{comparing=true;draw()};
+['pointerup','pointerleave','pointercancel'].forEach(n=>$('compare').addEventListener(n,()=>{if(comparing){comparing=false;draw()}}));
+$('zoom').oninput=e=>$('view').style.width=e.target.value+'%';
+
+function render(it,type){
+  let c=compose(it,type==='jpeg'); const max=+$('res').value, s=max?Math.min(1,max/Math.max(it.w,it.h)):1;
+  if(s<1){const d=canvas(Math.round(it.w*s),Math.round(it.h*s));d.getContext('2d').drawImage(c,0,0,d.width,d.height);c=d}
+  return new Promise((ok,ko)=>c.toBlob(b=>b?ok(b):ko(new Error('immagine troppo grande')),'image/'+type,.92));
+}
+function save(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000)}
+const ext=t=>t==='jpeg'?'jpg':t;
+$('dl').onclick=async()=>{const t=$('fmt').value;save(await render(cur,t),cur.name+'-senza-sfondo.'+ext(t))};
+$('copy').onclick=async()=>{
+  try{await navigator.clipboard.write([new ClipboardItem({'image/png':render(cur,'png')})]);say('Immagine copiata.')}
+  catch{say('Il browser non permette la copia: usa Scarica.')}
+};
+
+const CRC=Array.from({length:256},(_,n)=>{for(let k=0;k<8;k++)n=n&1?0xedb88320^(n>>>1):n>>>1;return n>>>0});
+function crc32(d){let c=~0;for(const b of d)c=CRC[(c^b)&255]^(c>>>8);return(~c)>>>0}
+function makeZip(files){
+  const enc=new TextEncoder(), parts=[], dir=[]; let off=0, dsize=0;
+  for(const {name,data} of files){
+    const n=enc.encode(name), c=crc32(data);
+    const h=new DataView(new ArrayBuffer(30));
+    h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x800,true);h.setUint16(12,33,true);
+    h.setUint32(14,c,true);h.setUint32(18,data.length,true);h.setUint32(22,data.length,true);h.setUint16(26,n.length,true);
+    const d=new DataView(new ArrayBuffer(46));
+    d.setUint32(0,0x02014b50,true);d.setUint16(4,20,true);d.setUint16(6,20,true);d.setUint16(8,0x800,true);d.setUint16(14,33,true);
+    d.setUint32(16,c,true);d.setUint32(20,data.length,true);d.setUint32(24,data.length,true);d.setUint16(28,n.length,true);d.setUint32(42,off,true);
+    parts.push(h,n,data);dir.push(d,n);off+=30+n.length+data.length;dsize+=46+n.length;
+  }
+  const e=new DataView(new ArrayBuffer(22));
+  e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,dsize,true);e.setUint32(16,off,true);
+  return new Blob([...parts,...dir,e],{type:'application/zip'});
+}
+$('zip').onclick=async()=>{
+  const t=$('fmt').value, files=[];
+  for(const [i,it] of items.entries()) files.push({name:`${i+1}-${it.name}.${ext(t)}`,data:new Uint8Array(await (await render(it,t)).arrayBuffer())});
+  save(makeZip(files),'scontorno.zip');
+};
+</script>
+</body>
+</html>
